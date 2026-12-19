@@ -779,7 +779,7 @@ function pintarPanel(){
 $('pl-nombre').addEventListener('input',pintarPanel);
 $('pl-canciones').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;PL.songs.splice(+b.dataset.i,1);pintarPanel()});
 $('b-cerrar-pl').addEventListener('click',()=>{$('panel-pl').hidden=true});
-function textoAtajo(){const n=$('pl-nombre').value.trim();return[n,existe(n)?'EXISTE':'CREAR',...PL.songs.map(s=>s.song+' '+C.splitArtists(s.artist)[0])].join('\n')}
+function textoAtajo(){const n=$('pl-nombre').value.trim();return[n,existe(n)?'EXISTE':'CREAR',...PL.songs.map(s=>s.song+' '+C.splitArtists(s.artist)[0])].join('~~')}
 $('b-copiar').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(PL.songs.map(s=>s.song+' – '+s.artist).join('\n'));aviso('Lista copiada.')}catch(e){aviso('No pude copiar. Mantén presionada la lista para copiarla.')}});
 $('b-enviar').addEventListener('click',()=>{
   const n=$('pl-nombre').value.trim();if(!n||!PL.songs.length){pintarPanel();return}
