@@ -1,0 +1,897 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Recomendador">
+<meta name="theme-color" content="#121212">
+<title>Mi recomendador</title>
+<style>
+/* Colores: fondo, texto, acento rojo-naranja y azul de apoyo. Se adaptan al modo oscuro del iPhone. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#121212);--ink:light-dark(#141414,#f2f2f2);--mute:light-dark(#5c5c5c,#a8a8a8);--line:light-dark(#e3e3e3,#2c2c2c);--card:light-dark(#f4f4f4,#1c1c1c);--acc:#ff4d2e;--blue:light-dark(#1f3cff,#8c9bff);--ok:light-dark(#0b7a3b,#5fd38f)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,system-ui,sans-serif;overflow-x:clip;padding:env(safe-area-inset-top) 0 env(safe-area-inset-bottom)}
+h1,h2,h3{font-family:-apple-system,system-ui,sans-serif;font-weight:800;line-height:1.05;margin:0}
+button,input,textarea,select{font:inherit;font-size:16px}
+button{min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 16px;cursor:pointer}
+button:focus-visible,input:focus-visible,textarea:focus-visible,a:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.main{max-width:760px;margin:0 auto;padding:0 16px 80px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--acc);color:#fff;padding:28px 16px 22px}
+header .in{max-width:760px;margin:0 auto}
+header h1{font-size:clamp(32px,9vw,48px);font-weight:800}
+header p{margin:8px 0 0;font-size:15px;opacity:.95}
+nav{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--line)}
+nav .in{max-width:760px;margin:0 auto;display:flex;gap:6px;padding:8px 16px;overflow-x:auto}
+nav button{flex:none;border:0;background:none;font-weight:600;color:var(--mute)}
+nav button[aria-current=true]{color:var(--ink);background:var(--card)}
+</style>
+<header><div class="in">
+  <h1>Mi recomendador</h1>
+  <p id="resumen">Cargando tus datos…</p>
+</div></header>
+<nav><div class="in">
+  <button data-v="recs" aria-current="true">Recomendaciones</button>
+  <button data-v="datos">Mis datos</button>
+  <button data-v="historial">Historial</button>
+  <button data-v="guia">Guía</button>
+</div></nav>
+
+<style>
+section.view{display:none;padding-top:20px}
+section.view.on{display:block}
+.pedido textarea{width:100%;min-height:76px;border:2px solid var(--ink);border-radius:14px;padding:12px;background:var(--bg);color:var(--ink);resize:vertical}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.chip{min-height:40px;padding:0 14px;border-radius:999px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.lbl{font-size:13px;color:var(--mute);width:100%;margin-top:6px}
+.prim{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.sec{background:var(--bg)}
+.aviso{margin:14px 0 0;padding:12px 14px;border-radius:12px;background:var(--card);font-size:15px}
+.aviso:empty{display:none}
+.sugs{display:flex;gap:8px;overflow-x:auto;margin-top:10px;padding-bottom:4px}
+.sugs button{flex:none;font-size:14px;min-height:40px;border-radius:999px;background:var(--bg)}
+</style>
+<main class="main">
+<section class="view on" id="v-recs">
+  <form class="pedido" id="f-pedido">
+    <label for="pedido" class="lbl" style="margin:0 0 6px;display:block">Pide lo que quieras, con tus palabras</label>
+    <textarea id="pedido" placeholder="Ej.: Recomiéndame un artista muy poco conocido que tenga lo que me gusta"></textarea>
+    <div class="sugs" id="sugs"></div>
+    <div class="row"><span class="lbl">Contexto</span><div class="row" id="ctx" style="margin:0"></div></div>
+    <div class="row"><span class="lbl">Ánimo</span><div class="row" id="mood" style="margin:0"></div></div>
+    <div class="row"><button class="prim" type="submit">Pedir</button><button class="sec" type="button" id="b-nuevas">Nuevas recomendaciones</button></div>
+  </form>
+  <p class="aviso" id="aviso"></p>
+
+<style>
+.lista{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:12px}
+.rec{border:1px solid var(--line);border-radius:16px;padding:14px 14px 12px;background:var(--bg)}
+.rec .n{font-weight:800;color:var(--acc);font-size:15px}
+.rec h3{font-size:22px;margin-top:2px}
+.rec .al{color:var(--mute);margin:2px 0 0}
+.rec .por{margin:8px 0 0;font-size:15px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tags span{font-size:13px;padding:2px 10px;border-radius:999px;background:var(--card);color:var(--mute)}
+.rec .acc{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px;align-items:center}
+.rec .acc a{color:var(--blue);font-weight:600;font-size:15px;padding:10px 4px}
+.rec button[aria-pressed=true].si{background:var(--ok);border-color:var(--ok);color:#fff}
+.rec button[aria-pressed=true].no{background:var(--ink);border-color:var(--ink);color:var(--bg)}
+.vacio{padding:30px 16px;text-align:center;color:var(--mute);border:2px dashed var(--line);border-radius:16px;margin-top:18px}
+</style>
+  <ol class="lista" id="lista"></ol>
+  <div class="row" id="acc-lista"></div>
+
+<style>
+.panel{margin-top:22px;border:2px solid var(--blue);border-radius:16px;padding:16px}
+.panel h2{font-size:24px}
+.panel input[type=text]{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.panel ol{margin:12px 0 0;padding-left:22px}
+.panel li{padding:4px 0}
+.panel li button{min-height:36px;padding:0 10px;font-size:14px;margin-left:6px}
+.estado{font-size:14px;color:var(--mute);margin-top:6px}
+</style>
+  <div class="panel" id="panel-pl" hidden>
+    <h2>Enviar a una playlist</h2>
+    <label class="lbl" for="pl-nombre">Nombre de la playlist</label>
+    <input type="text" id="pl-nombre" autocomplete="off">
+    <p class="estado" id="pl-estado"></p>
+    <ol id="pl-canciones"></ol>
+    <div class="row">
+      <button class="prim" type="button" id="b-enviar">Enviar a Atajos</button>
+      <button class="sec" type="button" id="b-copiar">Copiar lista</button>
+      <button class="sec" type="button" id="b-cerrar-pl">Cerrar</button>
+    </div>
+    <p class="estado">Solo se agregan canciones. La herramienta nunca borra canciones de tus playlists ni de tu biblioteca.</p>
+  </div>
+</section>
+
+<style>
+.bloque{border-top:1px solid var(--line);padding:20px 0}
+.bloque:first-child{border-top:0;padding-top:0}
+.bloque h2{font-size:26px}
+.bloque p{margin:8px 0 0}
+.bloque textarea{width:100%;min-height:120px;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--ink);font-size:15px}
+.bloque input[type=text]{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:0 12px;background:var(--bg);color:var(--ink)}
+.file{display:inline-flex;align-items:center;min-height:44px;border-radius:12px;background:var(--acc);color:#fff;font-weight:600;padding:0 16px;cursor:pointer}
+.file input{position:absolute;opacity:0;width:1px;height:1px}
+.rep{margin-top:12px;padding:12px 14px;background:var(--card);border-radius:12px;font-size:15px}
+.rep:empty{display:none}
+.rep table{border-collapse:collapse;width:100%;margin-top:6px;font-size:14px}
+.rep td,.rep th{text-align:left;padding:4px 6px;border-bottom:1px solid var(--line)}
+.estilos{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:10px}
+.estilos li{border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+.estilos b{display:block}
+.estilos small{color:var(--mute);display:block;margin:2px 0 6px}
+.estilos .row{margin-top:6px}
+.estilos input{flex:1 1 200px}
+.switch{display:flex;gap:10px;align-items:center;margin-top:10px}
+.switch input{width:24px;height:24px}
+</style>
+<section class="view" id="v-datos">
+  <div class="bloque">
+    <h2>Calificaciones de Album of the Year</h2>
+    <p>Sube el archivo .csv que exportas de tu cuenta. Si trae calificaciones que ya subiste, no se cuentan dos veces.</p>
+    <div class="row"><label class="file">Subir CSV<input type="file" id="in-csv" accept=".csv,text/csv,text/plain"></label></div>
+    <div class="rep" id="rep-csv"></div>
+  </div>
+
+  <div class="bloque">
+    <h2>Mi top de Apple Music Replay</h2>
+    <p>Escribe una línea por artista o canción. Los minutos son opcionales. Usa un guion con espacios para separar.</p>
+    <label class="lbl" for="rp-periodo">Periodo (por ejemplo: año 2026, enero 2026)</label>
+    <input type="text" id="rp-periodo" placeholder="año 2026">
+    <label class="lbl" for="rp-artistas">Artistas · formato: Artista - minutos</label>
+    <textarea id="rp-artistas" placeholder="Feid - 3912"></textarea>
+    <label class="lbl" for="rp-canciones">Canciones · formato: Canción - Artista</label>
+    <textarea id="rp-canciones" placeholder="Nombre de la canción - Artista"></textarea>
+    <label class="lbl" for="rp-albumes">Álbumes (opcional) · formato: Álbum - Artista - minutos</label>
+    <textarea id="rp-albumes" placeholder="Bocanada - Gustavo Cerati - 1231"></textarea>
+    <div class="row"><button class="prim" type="button" id="b-replay">Guardar Replay</button></div>
+    <div class="rep" id="rep-replay"></div>
+  </div>
+
+  <div class="bloque">
+    <h2>Estilos de tus artistas</h2>
+    <p>Tu CSV no trae género. Los estilos salen de la lista que trae la herramienta, de MusicBrainz o de lo que escribas tú. Lo tuyo siempre manda.</p>
+    <label class="switch"><input type="checkbox" id="mb-on"> <span>Buscar estilos en MusicBrainz (envía solo nombres de artistas)</span></label>
+    <div class="rep" id="mb-estado"></div>
+    <ul class="estilos" id="estilos"></ul>
+  </div>
+
+  <div class="bloque">
+    <h2>Playlists que ya existen</h2>
+    <p>Escribe una por línea. Si pides una playlist que no está aquí, el atajo la crea. Así no se crean duplicadas.</p>
+    <textarea id="pl-existentes" placeholder="Trabajo"></textarea>
+    <div class="row"><button class="sec" type="button" id="b-pl-guardar">Guardar lista</button></div>
+  </div>
+
+  <div class="bloque">
+    <h2>Descubrimiento</h2>
+    <label class="lbl" for="disc">Qué tanto priorizo lo nuevo y distinto: <b id="disc-v"></b> de 100</label>
+    <input type="range" id="disc" min="0" max="100" step="5" style="width:100%">
+  </div>
+
+  <div class="bloque">
+    <h2>Respaldo</h2>
+    <p>Tus datos viven solo en este iPhone. Guarda un respaldo en iCloud Drive para no perderlos si cambias de teléfono.</p>
+    <p class="estado" id="bk-estado"></p>
+    <div class="row">
+      <button class="prim" type="button" id="b-respaldo">Guardar respaldo</button>
+      <label class="file" style="background:var(--card);color:var(--ink)">Restaurar respaldo<input type="file" id="in-bk" accept=".json,application/json"></label>
+    </div>
+    <div class="rep" id="rep-bk"></div>
+  </div>
+</section>
+
+<style>
+.hist{list-style:none;padding:0;margin:12px 0 0}
+.hist li{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between;padding:10px 0;border-bottom:1px solid var(--line)}
+.hist .t{flex:1 1 220px}
+.hist small{color:var(--mute);display:block}
+.hist button{min-height:38px;font-size:14px;padding:0 12px}
+.hist button[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+</style>
+<section class="view" id="v-historial">
+  <h2 style="font-size:28px">Lo que ya te recomendé</h2>
+  <p class="estado">No se repite ninguna. Puedes cambiar tu reacción aquí y cuenta para las próximas listas.</p>
+  <ul class="hist" id="hist"></ul>
+</section>
+
+<style>
+.guia h2{font-size:26px;margin-top:26px}
+.guia h2:first-child{margin-top:0}
+.guia h3{font-size:19px;margin-top:18px}
+.guia ol,.guia ul{padding-left:22px}
+.guia li{margin:6px 0}
+.guia code{background:var(--card);padding:1px 6px;border-radius:6px;font-size:14px}
+</style>
+<section class="view guia" id="v-guia">
+  <h2>Configurar el atajo (una sola vez)</h2>
+  <p>La página arma la lista de canciones. El atajo es quien la pone en Música. Los nombres de las acciones pueden variar un poco según tu versión de iOS.</p>
+  <ol>
+    <li>Abre la app <b>Atajos</b>, toca <b>+</b> y ponle de nombre exactamente <code>Recomendador Playlist</code>.</li>
+    <li>Toca el ícono de información del atajo y activa <b>Mostrar en hoja de compartir</b> (eso hace que acepte texto). En “Tipos de entrada” deja solo <b>Texto</b>.</li>
+    <li>Agrega <b>Dividir texto</b>: entrada = <i>Entrada del atajo</i>, separador = <b>Nuevas líneas</b>.</li>
+    <li>Agrega <b>Obtener elemento de la lista</b> → <b>Primer elemento</b>. Luego <b>Definir variable</b> con el nombre <code>Playlist</code>.</li>
+    <li>Agrega otra vez <b>Obtener elemento de la lista</b> (sobre <i>Texto dividido</i>) → <b>Elemento en el índice</b> 2. Luego <b>Definir variable</b> <code>Modo</code>.</li>
+    <li>Agrega <b>Obtener elemento de la lista</b> (sobre <i>Texto dividido</i>) → <b>Elementos en el intervalo</b> del 3 al <i>Número de elementos</i> (o simplemente 3 a 200). Luego <b>Definir variable</b> <code>Canciones</code>.</li>
+    <li>Agrega <b>Si</b>: <i>Modo</i> <b>es</b> <code>CREAR</code>. Dentro del “Si” pon <b>Crear lista de reproducción</b> con nombre = <i>Playlist</i>, y después <b>Esperar</b> 2 segundos. Deja vacío el “De lo contrario”.</li>
+    <li>Agrega <b>Repetir con cada</b> elemento de <i>Canciones</i>. Dentro:
+      <ul>
+        <li><b>Buscar en iTunes Store</b>: buscar <i>Elemento repetido</i>, categoría <b>Música</b>, resultados <b>Canciones</b>, límite <b>1</b>.</li>
+        <li><b>Agregar a la lista de reproducción</b>: los resultados de iTunes → lista <i>Playlist</i>.</li>
+      </ul>
+    </li>
+    <li>Fuera del bucle, agrega <b>Mostrar notificación</b> con el texto “Listo: canciones agregadas a <i>Playlist</i>”.</li>
+  </ol>
+  <p>El atajo solo crea playlists y agrega canciones. No tiene ninguna acción para borrar.</p>
+  <h3>Si al agregar sale un error</h3>
+  <p>Apple a veces no deja agregar a una playlist canciones del catálogo que no están en tu biblioteca. Si pasa, cambia el paso “Agregar a la lista de reproducción” por <b>Obtener detalles de productos de iTunes</b> → <b>URL de la tienda</b>, y fuera del bucle agrega <b>Mostrar resultado</b>. Verás un enlace por canción: tócalo, agrégala con “+” y vuelve a enviar la lista. Ya en tu biblioteca, se agrega sin problema.</p>
+
+  <h2>Pruebas</h2>
+  <ol>
+    <li><b>Primera carga:</b> en “Mis datos” sube tu CSV y guarda tu Replay. Vuelve a “Recomendaciones”: deben aparecer 10, cada una con su motivo.</li>
+    <li><b>Reacciones:</b> marca “Me gusta” en 2 y “No me gusta” en 2, y toca “Nuevas recomendaciones”. Ninguna de las anteriores debe repetirse, el artista que no te gustó no vuelve y los estilos de lo que te gustó deben subir.</li>
+    <li><b>Sin duplicados:</b> sube otra vez el mismo CSV (o uno nuevo que incluya el anterior). El informe debe decir “0 nuevas” para las que ya estaban y contar solo las nuevas o las que cambiaron de nota.</li>
+    <li><b>Replay nuevo:</b> cambia algo de tu Replay o pon otro periodo y guarda. Debe salir una lista nueva sola, y el informe dirá qué periodo pesa más.</li>
+    <li><b>Playlist nueva:</b> escribe “Añade 5 canciones de post-rock a la playlist Prueba Recomendador”, toca “Enviar a Atajos” y revisa en Música que la playlist exista con 5 canciones.</li>
+    <li><b>Playlist existente:</b> escribe “Añade 5 canciones de salsa a la playlist Prueba Recomendador”. Ahora la página debe decir “ya existe”, y en Música deben quedar 10 canciones sin duplicar la playlist.</li>
+    <li><b>Respaldo:</b> toca “Guardar respaldo” y comprueba que el archivo aparece en Archivos.</li>
+  </ol>
+
+  <h2>Lo que no puede hacer</h2>
+  <ul>
+    <li>Las recomendaciones salen de una lista de artistas que viene dentro de la página (unos 120 álbumes reales). No conoce lanzamientos que no estén ahí, y cuando se agota te avisa.</li>
+    <li>No puede leer tus playlists ni tu historial de escucha. Sabe qué playlists existen solo por lo que escribas en “Playlists que ya existen” y por las que haya creado ella misma.</li>
+    <li>“Buscar en iTunes Store” elige la primera coincidencia. Si una canción tiene versiones parecidas, revisa que se haya agregado la correcta.</li>
+    <li>Los pedidos con texto libre se entienden por palabras clave, no por una inteligencia artificial.</li>
+  </ul>
+</section>
+</main>
+
+<script id="core">
+// ===== NÚCLEO: datos y cálculo de recomendaciones. No toca la pantalla. =====
+(function(G){
+'use strict';
+
+// Catálogo para descubrir: [artista, álbum, año, estilos, idioma (es/en/ja/in=instrumental), contextos (f=trabajo/estudio, w=ejercicio, d=manejar, s=dormir/relajarme), energía 1-5, qué tan conocido 1-5, canciones separadas por |]
+const RAW=[
+["Mogwai","Young Team",1997,"post-rock","in","fd",3,3,"Mogwai Fear Satan|Like Herod"],
+["Explosions in the Sky","The Earth Is Not a Cold Dead Place",2003,"post-rock","in","fs",2,3,"Your Hand in Mine|The Only Moment We Were Alone"],
+["Sigur Rós","Ágætis byrjun",1999,"post-rock,ambient,dream pop","in","sf",2,4,"Svefn-g-englar|Starálfur"],
+["Slint","Spiderland",1991,"post-rock,math rock,slowcore","en","fd",2,3,"Good Morning, Captain|Breadcrumb Trail"],
+["Talk Talk","Spirit of Eden",1988,"post-rock,art rock","en","sf",2,3,"The Rainbow|I Believe in You"],
+["A Silver Mt. Zion","He Has Left Us Alone but Shafts of Light Sometimes Grace the Corner of Our Rooms...",2000,"post-rock,chamber pop,drone","in","fs",2,2,"13 Angels Standing Guard 'Round the Side of Your Bed"],
+["Grouper","Dragging a Dead Deer Up a Hill",2008,"ambient,dream pop,drone,folk","en","s",1,2,"Heavy Water/I'd Rather Be Sleeping|Disengaged"],
+["Stars of the Lid","And Their Refinement of the Decline",2007,"ambient,drone","in","sf",1,2,"Don't Bother They're Here"],
+["William Basinski","The Disintegration Loops",2002,"ambient,drone,experimental","in","sf",1,2,"dlp 1.1"],
+["Tim Hecker","Ravedeath, 1972",2011,"ambient,drone,experimental","in","f",2,2,"In the Fog I|Hatred of Music I"],
+["Boris","Pink",2005,"drone,shoegaze,metal,noise rock","ja","wd",4,2,"Pink|Farewell"],
+["black midi","Schlagenheim",2019,"experimental,math rock,post-punk,noise rock","en","dw",4,3,"bmbmbm|Ducter"],
+["Squid","Bright Green Field",2021,"post-punk,experimental","en","d",4,2,"Narrator|G.S.K."],
+["caroline","caroline",2022,"post-rock,chamber pop,experimental,folk","en","fs",2,2,"Dark blue|Good morning (red)"],
+["Hum","You'd Prefer an Astronaut",1995,"shoegaze,alternative rock,alternative metal","en","dw",4,2,"Stars|Little Dipper"],
+["Duster","Stratosphere",1998,"slowcore,lo-fi,indie rock","en","sf",2,2,"Inside Out|Echo, Bravo"],
+["Low","Things We Lost in the Fire",2001,"slowcore,indie rock,dream pop","en","s",1,2,"Sunflower|Dinosaur Act"],
+["Have a Nice Life","Deathconsciousness",2008,"shoegaze,post-punk,drone","en","d",3,2,"Bloodhail|Earthmover"],
+["Car Seat Headrest","Twin Fantasy",2018,"indie rock,lo-fi","en","d",4,3,"Beach Life-in-Death|Bodys"],
+["Slowdive","Souvlaki",1993,"shoegaze,dream pop","en","sd",2,3,"Alison|When the Sun Hits"],
+["My Bloody Valentine","Loveless",1991,"shoegaze,dream pop,noise rock","en","d",3,4,"Only Shallow|Sometimes"],
+["Cocteau Twins","Heaven or Las Vegas",1990,"dream pop","en","ds",2,3,"Cherry-coloured Funk|Heaven or Las Vegas"],
+["Mazzy Star","So Tonight That I Might See",1993,"dream pop,slowcore","en","s",1,4,"Fade Into You|Into Dust"],
+["Yo La Tengo","I Can Hear the Heart Beating as One",1997,"indie rock,dream pop,noise rock","en","fd",3,3,"Autumn Sweater|Sugarcube"],
+["Cornelius","Fantasma",1997,"art pop,psychedelic,electronic","ja","dw",4,2,"Star Fruits Surf Rider|Count Five or Six"],
+["Kikagaku Moyo","Masana Temples",2018,"psychedelic,art rock","in","fd",3,2,"Dripping Sun|Nazo Nazo"],
+["Khruangbin","Con Todo El Mundo",2018,"psychedelic,funk","in","df",3,4,"Maria También|Evan Finds the Third Room"],
+["Tame Impala","Currents",2015,"psychedelic,dream pop,electronic","en","d",3,5,"Let It Happen|The Less I Know the Better"],
+["King Crimson","In the Court of the Crimson King",1969,"progressive rock,art rock,psychedelic","en","d",3,4,"21st Century Schizoid Man|Epitaph"],
+["Yes","Close to the Edge",1972,"progressive rock","en","d",3,4,"Close to the Edge|And You and I"],
+["Los Planetas","Una semana en el motor de un autobús",1998,"indie rock,dream pop,rock en español","es","d",3,3,"Segundo premio|Un buen día"],
+["Él Mató a un Policía Motorizado","La dinastía Scorpio",2012,"indie rock,lo-fi,rock en español","es","dw",4,3,"Mujeres bellas y fuertes|El magnetismo"],
+["Pescado Rabioso","Artaud",1973,"rock en español,psychedelic,folk","es","sd",2,3,"Bajan|Cantata de puentes amarillos"],
+["Charly García","Clics Modernos",1983,"rock en español,new wave","es","d",4,4,"Nos siguen pegando abajo|No me dejan salir"],
+["Serú Girán","La grasa de las capitales",1979,"rock en español,progressive rock","es","d",3,3,"Viernes 3 AM|Noche de perros"],
+["Café Tacvba","Re",1994,"rock en español,alternative latin","es","dw",4,4,"La ingrata|El aparato"],
+["Babasónicos","Jessico",2001,"rock en español,psychedelic","es","d",4,4,"El loco|Los calientes"],
+["Zoé","Memo Rex Commander y el Corazón Atómico de la Vía Láctea",2006,"rock en español,psychedelic,dream pop","es","ds",3,4,"Vía Láctea|No me destruyas"],
+["Los Prisioneros","La voz de los '80",1984,"rock en español,new wave,post-punk","es","dw",4,4,"La voz de los '80|Brigada de negro"],
+["Virus","Locura",1985,"new wave,rock en español,synth-pop","es","dw",4,3,"Una luna de miel en la mano|Pronta entrega"],
+["Juana Molina","Halo",2017,"experimental,folk,electronic","es","f",2,2,"Paraguaya|Cosoco"],
+["Fito Páez","El amor después del amor",1992,"rock en español","es","d",3,4,"El amor después del amor|Un vestido y un amor"],
+["Mint Field","Pasar de las luces",2018,"shoegaze,dream pop","es","sf",2,2,""],
+["Silvana Estrada","Marchita",2022,"folk,singer-songwriter","es","s",1,3,"Marchita|Te guardo"],
+["Natalia Lafourcade","Hasta la Raíz",2015,"latin pop,folk,singer-songwriter","es","sd",2,4,"Hasta la Raíz|Lo que construimos"],
+["Cuco","Para Mí",2019,"dream pop,alternative r&b,psychedelic","es","sd",2,3,"Hydrocodone|Bossa No Sé"],
+["The Marías","Submarine",2024,"dream pop,latin pop","en","sd",2,4,"No One Noticed|Real Life"],
+["Omar Apollo","Ivory",2022,"alternative r&b,latin pop","en","sd",2,4,"Evergreen (You Didn't Deserve Me at All)|Tamagotchi"],
+["Nicola Cruz","Prender el Alma",2015,"electronic,cumbia","in","fd",3,2,"Colibria"],
+["El Guincho","Pop Negro",2010,"psychedelic,latin pop,electronic","es","d",4,2,"Bombay|Novias"],
+["Buscabulla","Regresa",2020,"latin pop,synth-pop,alternative latin","es","d",3,2,""],
+["Kendrick Lamar","To Pimp a Butterfly",2015,"hip hop,jazz rap","en","dw",4,5,"Alright|King Kunta"],
+["JPEGMAFIA","Veteran",2018,"experimental hip hop","en","w",5,3,"Baby I'm Bleeding|1539 N. Calvert"],
+["Danny Brown","Atrocity Exhibition",2016,"experimental hip hop","en","w",5,3,"Ain't It Funny|When It Rain"],
+["Earl Sweatshirt","Some Rap Songs",2018,"abstract hip hop,experimental hip hop","en","f",2,3,"Nowhere2go|The Mint"],
+["Madvillain","Madvillainy",2004,"hip hop,jazz rap,abstract hip hop","en","fd",3,4,"Accordion|All Caps"],
+["Little Simz","Sometimes I Might Be Introvert",2021,"hip hop,neo soul","en","dw",3,3,"Introvert|Woman"],
+["Freddie Gibbs & Madlib","Piñata",2014,"hip hop","en","d",3,3,"Thuggin'|Shitsville"],
+["Isaiah Rashad","The Sun's Tirade",2016,"hip hop,jazz rap","en","d",2,3,"Free Lunch|4r Da Squaw"],
+["Denzel Curry","Melt My Eyez See Your Future",2022,"hip hop,jazz rap","en","wd",4,4,"Walkin|Melt Session #1"],
+["Injury Reserve","By the Time I Get to Phoenix",2021,"experimental hip hop,experimental","en","d",3,2,"Superman That|Knees"],
+["billy woods","Aethiopes",2022,"abstract hip hop,experimental hip hop","en","f",2,2,"Asylum|Christine"],
+["Kid Cudi","Man on the Moon: The End of Day",2009,"hip hop,psychedelic","en","ds",3,5,"Day 'n' Nite|Pursuit of Happiness"],
+["Tyler, the Creator","Flower Boy",2017,"hip hop,neo soul,alternative r&b","en","d",3,5,"See You Again|911 / Mr. Lonely"],
+["Death Grips","The Money Store",2012,"experimental hip hop,industrial","en","w",5,3,"Hustle Bones|I've Seen Footage"],
+["Frank Ocean","Blonde",2016,"alternative r&b,art pop","en","sd",2,5,"Nights|Pink + White"],
+["D'Angelo","Voodoo",2000,"neo soul,funk","en","ds",2,4,"Untitled (How Does It Feel)|The Root"],
+["Erykah Badu","Mama's Gun",2000,"neo soul","en","df",2,4,"Bag Lady|Green Eyes"],
+["Solange","A Seat at the Table",2016,"r&b,neo soul","en","sf",2,4,"Cranes in the Sky|Don't Touch My Hair"],
+["Sade","Love Deluxe",1992,"soul,r&b","en","sd",2,5,"No Ordinary Love|Kiss of Life"],
+["Marvin Gaye","What's Going On",1971,"soul","en","d",3,5,"What's Going On|Inner City Blues (Make Me Wanna Holler)"],
+["SAULT","Untitled (Black Is)",2020,"soul,r&b,funk","en","fd",3,2,"Wildfires|Hard Life"],
+["Steve Lacy","Gemini Rights",2022,"alternative r&b,funk","en","d",3,4,"Bad Habit|Helmet"],
+["Kali Uchis","Isolation",2018,"r&b,latin pop,neo soul","en","d",3,4,"After the Storm|Tyrant"],
+["Rosalía","El Mal Querer",2018,"latin pop,experimental,r&b","es","dw",3,5,"Malamente|Pienso en tu mirá"],
+["Arca","KiCk i",2020,"experimental,electronic","es","w",4,3,"Nonbinary|Time"],
+["Jai Paul","Leak 04-13 (Bait Ones)",2019,"alternative r&b,electronic","en","d",3,2,"Str8 Outta Mumbai|Jasmine (Demo)"],
+["Moses Sumney","Aromanticism",2017,"alternative r&b,art pop,neo soul","en","s",1,2,"Doomed|Quarrel"],
+["Mk.gee","Two Star & the Dream Police",2024,"alternative r&b,art pop,indie rock","en","ds",2,3,"Are You Looking Up|Rockman"],
+["Rauw Alejandro","Saturno",2022,"reggaeton,latin pop,electronic","es","wd",4,5,"Lejos del Cielo|Desesperados"],
+["Young Miko","att.",2024,"trap latino,reggaeton","es","wd",4,4,"Lisa|Wiggy"],
+["Tainy","DATA",2023,"reggaeton,latin pop,electronic","es","dw",4,4,"Mojabi Ghost|Lo Siento BB:/"],
+["Mora","Microdosis",2022,"reggaeton,trap latino,latin pop","es","d",3,4,""],
+["Jhayco","Timelezz",2021,"reggaeton,trap latino","es","w",4,4,""],
+["Duki","Antes de Ameri",2023,"trap latino,rap en español","es","w",4,4,""],
+["Ela Minus","acts of rebellion",2020,"electronic,synth-pop","es","fw",3,2,"they told us it was hard, but they were wrong.|el cielo no es de nadie"],
+["Nathy Peluso","Calambre",2020,"r&b,salsa,latin pop,hip hop","es","dw",4,4,"Puro Veneno|Delito"],
+["Trueno","Bien o Mal",2022,"rap en español,hip hop","es","wd",4,4,"Dance Crip|Tierra Zanta"],
+["Wos","Caravana",2019,"rap en español,hip hop","es","wd",4,4,"Canguro|Melancolía"],
+["Residente","Residente",2017,"rap en español,hip hop","es","w",4,4,"Somos Anormales|Guerra"],
+["Calle 13","Entren Los Que Quieran",2010,"rap en español,alternative latin","es","dw",4,5,"Latinoamérica|Muerte en Hawaii"],
+["Ana Tijoux","Vengo",2014,"rap en español,hip hop","es","wd",3,3,"Vengo|Antipatriarca"],
+["Kase.O","El Círculo",2016,"rap en español,hip hop","es","dw",3,3,"Mazas y catapultas|Esto no para"],
+["Bomba Estéreo","Amanecer",2015,"cumbia,electronic,latin pop","es","wd",4,4,"Soy Yo|Fiesta"],
+["Lido Pimienta","Miss Colombia",2020,"cumbia,experimental,latin pop","es","df",3,2,"Eso Que Tu Haces|No Pude"],
+["Héctor Lavoe","La Voz",1975,"salsa","es","dw",4,4,"El Todopoderoso|Rompe Saragüey"],
+["Willie Colón & Rubén Blades","Siembra",1978,"salsa","es","dw",4,5,"Pedro Navaja|Plástico"],
+["Eddie Palmieri","Vámonos Pa'l Monte",1971,"salsa,latin jazz","es","dw",4,3,"Vámonos Pa'l Monte|Caminando"],
+["Ray Barretto","Acid",1968,"boogaloo,latin jazz,latin soul","en","dwf",4,3,"Acid|A Deeper Shade of Soul"],
+["Joe Bataan","Riot!",1968,"boogaloo,latin soul","en","d",3,2,"Ordinary Guy|It's a Good Feeling (Riot)"],
+["Fania All-Stars","Live at the Cheetah, Vol. 1",1972,"salsa","es","wd",5,4,"Quítate Tú (Pa' Ponerme Yo)|Ponte Duro"],
+["Ismael Rivera","De Todas Maneras Rosas",1977,"salsa","es","d",3,3,"Las Caras Lindas"],
+["Celia Cruz & Johnny Pacheco","Celia & Johnny",1974,"salsa","es","wd",4,4,"Quimbara|Toro Mata"],
+["Cheo Feliciano","Cheo",1971,"salsa","es","d",3,3,"Anacaona|Pa' Que Afinquen"],
+["Frankie Ruiz","Solista... Pero No Solo",1985,"salsa","es","d",3,4,"Tú con él|La Cura"],
+["Grupo Niche","No Hay Quinto Malo",1984,"salsa","es","wd",4,4,"Cali Pachanguero"],
+["Juan Luis Guerra 4.40","Bachata Rosa",1990,"bachata,merengue,latin pop","es","ds",3,5,"Burbujas de Amor|Bachata Rosa"],
+["Alice Coltrane","Journey in Satchidananda",1971,"spiritual jazz,jazz","in","fs",2,3,"Journey in Satchidananda|Shiva-Loka"],
+["Pharoah Sanders","Karma",1969,"spiritual jazz,jazz","in","f",3,3,"The Creator Has a Master Plan"],
+["Floating Points, Pharoah Sanders & The London Symphony Orchestra","Promises",2021,"ambient,spiritual jazz","in","fs",1,3,"Movement 1"],
+["Kamasi Washington","The Epic",2015,"jazz,spiritual jazz","in","fd",3,3,"Change of the Guard|The Rhythm Changes"],
+["BADBADNOTGOOD","IV",2016,"jazz,instrumental hip hop","in","fd",3,3,"Time Moves Slow|Lavender"],
+["Nujabes","Modal Soul",2005,"jazz rap,instrumental hip hop,lo-fi","in","fs",2,3,"Feather|Luv(sic) pt3"],
+["J Dilla","Donuts",2006,"instrumental hip hop","in","fd",3,4,"Workinonit|Don't Cry"],
+["Thundercat","Drunk",2017,"jazz,funk,alternative r&b","en","d",3,4,"Them Changes|Show You the Way"],
+["Boards of Canada","Music Has the Right to Children",1998,"idm,ambient,electronic","in","fs",2,3,"Roygbiv|Turquoise Hexagon Sun"],
+["Aphex Twin","Selected Ambient Works 85-92",1992,"ambient,idm,electronic","in","f",2,4,"Xtal|Ageispolis"],
+["Burial","Untrue",2007,"electronic,ambient","in","df",3,3,"Archangel|Untrue"],
+["Four Tet","Rounds",2003,"electronic,idm,folk","in","f",2,3,"Hands|She Moves She"],
+["Jon Hopkins","Immunity",2013,"electronic,ambient","in","wf",4,3,"Open Eye Signal|Collider"],
+["Floating Points","Crush",2019,"electronic,idm","in","wf",4,3,"LesAlpx|Last Bloom"],
+["Nicolas Jaar","Space Is Only Noise",2011,"electronic,ambient,experimental","in","fs",2,3,"Colomb|Space Is Only Noise If You Can See"],
+["DJ Shadow","Endtroducing.....",1996,"trip hop,instrumental hip hop","in","fd",3,4,"Midnight in a Perfect World|Building Steam with a Grain of Salt"],
+["Massive Attack","Mezzanine",1998,"trip hop,electronic","en","ds",2,5,"Teardrop|Angel"],
+["Portishead","Dummy",1994,"trip hop","en","ds",2,4,"Roads|Glory Box"],
+["Loathe","I Let It In and It Took Everything",2020,"alternative metal,shoegaze,metal","en","w",5,2,"Two-Way Mirror|Is It Really You?"],
+["Failure","Fantastic Planet",1996,"alternative rock,shoegaze","en","d",3,2,"Stuck on You|The Nurse Who Loved Me"],
+["Glassjaw","Worship and Tribute",2002,"post-hardcore,alternative metal","en","w",5,2,"Cosmopolitan Bloodloss|Ape Dos Mil"],
+["Tool","Lateralus",2001,"progressive rock,alternative metal,metal","en","wd",4,4,"Schism|Parabola"],
+["Rage Against the Machine","Rage Against the Machine",1992,"rap metal,alternative metal","en","w",5,5,"Killing in the Name|Bombtrack"],
+["Title Fight","Floral Green",2012,"post-hardcore,shoegaze,midwest emo","en","wd",4,2,"Head in the Ceiling Fan|Secret Society"],
+["American Football","American Football",1999,"midwest emo,math rock","en","fd",2,3,"Never Meant|Honestly?"],
+["The Smile","A Light for Attracting Attention",2022,"art rock,alternative rock","en","d",3,3,"You Will Never Work in Television Again|Free in the Knowledge"],
+["Björk","Homogenic",1997,"art pop,electronic","en","ds",3,4,"Jóga|Bachelorette"],
+["Kate Bush","Hounds of Love",1985,"art pop,art rock","en","d",3,5,"Running Up That Hill (A Deal with God)|Cloudbusting"],
+["Talking Heads","Remain in Light",1980,"new wave,art rock,funk,post-punk","en","dw",4,5,"Once in a Lifetime|Born Under Punches (The Heat Goes On)"],
+["Joy Division","Unknown Pleasures",1979,"post-punk","en","d",3,4,"Disorder|Shadowplay"],
+["The Cure","Disintegration",1989,"post-punk,dream pop,new wave","en","ds",2,5,"Pictures of You|Lovesong"],
+["Wilco","Yankee Hotel Foxtrot",2002,"indie rock,art rock","en","d",3,3,"Jesus, Etc.|Heavy Metal Drummer"],
+["Neutral Milk Hotel","In the Aeroplane Over the Sea",1998,"indie folk,lo-fi,psychedelic","en","d",3,4,"In the Aeroplane Over the Sea|Holland, 1945"],
+["Sufjan Stevens","Carrie & Lowell",2015,"indie folk,folk","en","s",1,4,"Should Have Known Better|Fourth of July"],
+["Big Thief","Dragon New Warm Mountain I Believe in You",2022,"indie folk,indie rock","en","sd",2,3,"Change|Simulation Swarm"],
+["Phoebe Bridgers","Punisher",2020,"indie rock,indie folk","en","sd",2,4,"Kyoto|I Know the End"],
+["Weyes Blood","Titanic Rising",2019,"chamber pop,art pop","en","s",2,3,"Andromeda|Movies"],
+["Jockstrap","I Love You Jennifer B",2022,"art pop,electronic,chamber pop","en","d",3,2,"Concrete Over Water|Glasgow"],
+["Fontaines D.C.","Romance",2024,"post-punk,alternative rock","en","dw",4,4,"Starburster|Favourite"],
+["Alex G","Rocket",2017,"indie rock,lo-fi,indie folk","en","d",3,3,"Bobby|Sportstar"]
+];
+
+function norm(s){
+  const t=String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const c=t.replace(/\((deluxe|expanded|remaster|remastered)[^)]*\)|\[(deluxe|remaster)[^\]]*\]|\bdeluxe( edition)?\b|\s-\s?ep$|\bep$/g,' ').replace(/[^a-z0-9ñ]+/g,' ').trim();
+  return c||t.trim();
+}
+const CATALOG=RAW.map(r=>({id:norm(r[0])+'|'+norm(r[1]),artist:r[0],album:r[1],year:r[2],tags:r[3].split(',').map(x=>x.trim()),lang:r[4],ctx:r[5],energy:r[6],pop:r[7],songs:r[8]?r[8].split('|'):[]}));
+
+// Estilos que la herramienta ya conoce de artistas de tus datos.
+const SEEDS={
+ "feid":"reggaeton,latin pop,trap latino","alvaro diaz":"reggaeton,trap latino,rap en español,alternative latin",
+ "godspeed you black emperor":"post-rock,drone,experimental","fishmans":"dream pop,psychedelic,art rock",
+ "flying lotus":"electronic,idm,jazz,experimental hip hop","kenny mason":"hip hop,alternative rock",
+ "canserbero":"rap en español,hip hop","black country new road":"art rock,post-rock,chamber pop,experimental",
+ "natural snow buildings":"drone,folk,psychedelic,experimental","gustavo cerati":"rock en español,art rock,dream pop,electronic",
+ "pink floyd":"progressive rock,psychedelic,art rock","willie colon":"salsa","hector lavoe":"salsa",
+ "milo j":"rap en español,trap latino,folk","soda stereo":"rock en español,new wave,post-punk",
+ "radiohead":"alternative rock,art rock,electronic","kanye west":"hip hop","bad bunny":"reggaeton,trap latino,latin pop",
+ "swans":"experimental,post-rock,noise rock,drone","beach house":"dream pop","deftones":"alternative metal,shoegaze,nu metal"
+};
+
+const LBL={"alternative rock":"rock alternativo","indie rock":"indie rock","post-rock":"post-rock","drone":"drone","ambient":"ambient","dream pop":"dream pop","psychedelic":"psicodelia","progressive rock":"rock progresivo","art rock":"art rock","art pop":"art pop","experimental":"sonido experimental","experimental hip hop":"hip hop experimental","abstract hip hop":"hip hop abstracto","jazz rap":"jazz rap","hip hop":"hip hop","trap latino":"trap latino","reggaeton":"reguetón","latin pop":"pop latino","rap en español":"rap en español","rock en español":"rock en español","alternative latin":"latino alternativo","r&b":"R&B","alternative r&b":"R&B alternativo","neo soul":"neo soul","soul":"soul","funk":"funk","salsa":"salsa","boogaloo":"bugalú","latin jazz":"jazz latino","latin soul":"soul latino","bachata":"bachata","merengue":"merengue","cumbia":"cumbia","dembow":"dembow","electronic":"electrónica","idm":"IDM","trip hop":"trip hop","instrumental hip hop":"hip hop instrumental","metal":"metal","alternative metal":"metal alternativo","nu metal":"nu metal","post-hardcore":"post-hardcore","rap metal":"rap metal","industrial":"industrial","midwest emo":"emo","math rock":"math rock","slowcore":"slowcore","lo-fi":"lo-fi","folk":"folk","indie folk":"indie folk","singer-songwriter":"cantautor","post-punk":"post-punk","new wave":"new wave","synth-pop":"synth-pop","noise rock":"noise rock","shoegaze":"shoegaze","jazz":"jazz","spiritual jazz":"jazz espiritual","chamber pop":"pop de cámara","hyperpop":"hyperpop"};
+const label=t=>LBL[t]||t;
+const VOCAB=new Set(Object.keys(LBL));
+
+// Equivalencias para los estilos que devuelve MusicBrainz.
+const SYN={"hip-hop":"hip hop","rap":"hip hop","trap":"hip hop","pop rap":"hip hop","conscious hip hop":"hip hop","cloud rap":"hip hop","plugg":"hip hop","pluggnb":"hip hop","latin trap":"trap latino","trap latino":"trap latino","reggaeton":"reggaeton","reguetón":"reggaeton","reggaetón":"reggaeton","urbano latino":"reggaeton","latin urban":"reggaeton","latin pop":"latin pop","pop latino":"latin pop","spanish hip hop":"rap en español","latin hip hop":"rap en español","rap latino":"rap en español","argentine hip hop":"rap en español","argentine rock":"rock en español","rock en espanol":"rock en español","latin rock":"rock en español","rock nacional":"rock en español","rock argentino":"rock en español","indie":"indie rock","indie pop":"indie rock","post rock":"post-rock","psychedelic rock":"psychedelic","neo-psychedelia":"psychedelic","experimental rock":"experimental","rnb":"r&b","contemporary r&b":"r&b","neo-soul":"neo soul","salsa dura":"salsa","trip-hop":"trip hop","electronica":"electronic","house":"electronic","techno":"electronic","emo":"midwest emo","synthpop":"synth-pop","grunge":"alternative rock","dream-pop":"dream pop","art-rock":"art rock","alternative":"alternative rock"};
+function mapTag(raw){const t=String(raw).toLowerCase().trim();const m=SYN[t]||t;return VOCAB.has(m)?m:null}
+
+// Familias de estilos: dos estilos de la misma familia se parecen.
+const FAM=[
+ ["post-rock","drone","ambient","slowcore","math rock","noise rock","experimental","shoegaze"],
+ ["art rock","progressive rock","psychedelic","dream pop","shoegaze","post-punk","new wave","chamber pop","art pop"],
+ ["indie rock","indie folk","alternative rock","midwest emo","slowcore","lo-fi","post-punk","folk","singer-songwriter"],
+ ["rock en español","new wave","alternative latin","synth-pop"],
+ ["hip hop","experimental hip hop","jazz rap","abstract hip hop","instrumental hip hop","rap en español"],
+ ["reggaeton","trap latino","latin pop","dembow","alternative latin","rap en español"],
+ ["r&b","alternative r&b","neo soul","soul","funk","latin soul"],
+ ["salsa","boogaloo","latin jazz","bachata","merengue","cumbia","latin soul"],
+ ["electronic","idm","ambient","trip hop","instrumental hip hop","synth-pop","hyperpop"],
+ ["jazz","spiritual jazz","latin jazz","jazz rap"],
+ ["alternative metal","metal","nu metal","post-hardcore","rap metal","industrial","shoegaze"]
+];
+const ROCK=["alternative rock","indie rock","rock en español","art rock","progressive rock","psychedelic","post-punk","shoegaze","noise rock","math rock","post-rock","new wave","slowcore"];
+const GENRE_WORDS=[
+ [/post[\s-]?rock/,["post-rock"]],[/shoegaze/,["shoegaze"]],[/dream ?pop/,["dream pop"]],[/ambient|ambiental/,["ambient","drone"]],
+ [/salsa/,["salsa","boogaloo"]],[/bachata/,["bachata"]],[/merengue/,["merengue"]],[/cumbia/,["cumbia"]],[/dembow/,["dembow"]],
+ [/regg?u?eton|reguet|perreo|urbano/,["reggaeton","trap latino","dembow"]],[/\btrap\b/,["trap latino","hip hop"]],
+ [/rap en espanol|rap latino/,["rap en español"]],[/hip ?hop|\brap\b/,["hip hop","jazz rap","experimental hip hop","abstract hip hop","rap en español"]],
+ [/r&b|rnb|r and b/,["r&b","alternative r&b","neo soul"]],[/\bsoul\b/,["soul","neo soul","latin soul"]],[/funk/,["funk"]],
+ [/jazz/,["jazz","spiritual jazz","latin jazz","jazz rap"]],[/electronic|electro/,["electronic","idm","trip hop"]],
+ [/metal/,["metal","alternative metal","nu metal","rap metal"]],[/punk/,["post-punk","post-hardcore"]],[/folk/,["folk","indie folk"]],
+ [/rock en espanol|rock latino/,["rock en español"]],[/indie/,["indie rock","indie folk"]],[/\brock\b/,ROCK],[/psicodel|psychedel/,["psychedelic"]]
+];
+const CTX={focus:{label:"trabajo o estudio",para:"concentrarte",code:"f",energy:2.5},workout:{label:"ejercicio",para:"hacer ejercicio",code:"w",energy:4.6},drive:{label:"manejar",para:"manejar",code:"d",energy:3.5},sleep:{label:"dormir o relajarme",para:"relajarte",code:"s",energy:1.4}};
+const MOODS={energetico:"energético",tranquilo:"tranquilo",melancolico:"melancólico",feliz:"feliz"};
+
+// --- Utilidades ---
+function splitArtists(name){
+  let parts=String(name||'').split(/\s+&\s+|\s+x\s+|\s+feat\.?\s+|\s+ft\.?\s+/i);
+  if(/&/.test(name)&&/,/.test(name)) parts=parts.flatMap(p=>p.split(/\s*,\s*/));
+  return parts.map(p=>p.trim()).filter(Boolean);
+}
+function today(d){d=d||new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')}
+function parseDate(s){const m=/^(\d{4})-(\d{2})-(\d{2})/.exec(s||'');return m?new Date(+m[1],m[2]-1,+m[3]):null}
+function hash(s){let h=2166136261;for(const c of s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return (h>>>0)/4294967295}
+
+// --- CSV ---
+function csvRows(t){
+  t=String(t).replace(/^\uFEFF/,'');const out=[];let row=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const ch=t[i];
+    if(q){if(ch=='"'){if(t[i+1]=='"'){f+='"';i++}else q=false}else f+=ch}
+    else if(ch=='"')q=true;
+    else if(ch==','){row.push(f);f=''}
+    else if(ch=='\n'||ch=='\r'){if(ch=='\r'&&t[i+1]=='\n')i++;row.push(f);f='';if(row.some(x=>x.trim()))out.push(row);row=[]}
+    else f+=ch}
+  row.push(f);if(row.some(x=>x.trim()))out.push(row);return out;
+}
+function parseCSV(text){
+  const rows=csvRows(text);if(!rows.length)return{error:'El archivo está vacío.'};
+  const head=rows[0].map(h=>h.trim());const find=re=>head.findIndex(h=>re.test(norm(h)));
+  const ix={artist:find(/^artist|^artista/),album:find(/^album/),year:find(/^year|^ano/),type:find(/^type|^tipo/),rating:find(/^rating|^nota|^score/),date:find(/date|fecha/),genre:find(/genre|genero/)};
+  if(ix.artist<0||ix.album<0||ix.rating<0)return{error:'No encontré las columnas de artista, álbum y nota. Columnas del archivo: '+head.join(', ')};
+  const data=rows.slice(1).map(r=>({artist:(r[ix.artist]||'').trim(),album:(r[ix.album]||'').trim(),year:ix.year>=0?(r[ix.year]||'').trim():'',type:ix.type>=0?(r[ix.type]||'').trim():'',rating:parseFloat(r[ix.rating]),date:ix.date>=0?(r[ix.date]||'').trim():'',genre:ix.genre>=0?(r[ix.genre]||'').trim():''}));
+  return{columns:head,hasGenre:ix.genre>=0,rows:data};
+}
+function ratingKey(r){return norm(r.artist)+'|'+norm(r.album)+'|'+norm(r.type)}
+function mergeRatings(state,parsed){
+  const rep={columns:parsed.columns,hasGenre:parsed.hasGenre,total:parsed.rows.length,nuevas:[],actualizadas:[],repetidas:0,ignoradas:[]};
+  for(const r of parsed.rows){
+    if(!r.artist||!r.album||isNaN(r.rating)){rep.ignoradas.push((r.album||'(sin nombre)')+': falta artista, álbum o nota');continue}
+    if(r.rating===0){rep.ignoradas.push(r.artist+' – '+r.album+': nota 0, no se toma en cuenta');continue}
+    const k=ratingKey(r),old=state.ratings[k];
+    if(!old){state.ratings[k]={...r,addedAt:today()};rep.nuevas.push(r)}
+    else if(old.rating!==r.rating){state.ratings[k]={...r,addedAt:today()};rep.actualizadas.push({...r,antes:old.rating})}
+    else rep.repetidas++;
+  }
+  return rep;
+}
+
+// --- Replay ---
+function cleanLine(l){return l.replace(/^\s*#?\d+[.)]\s+/,'').trim()}
+function parseMinutes(l){const m=/^(.*\S)\s*[-|–—:\t]\s*(\d[\d.,]*)\s*(?:min(?:utos)?)?\s*$/i.exec(l);return m?{rest:m[1].trim(),min:parseInt(m[2].replace(/[.,]/g,''),10)}:{rest:l,min:null}}
+function splitLast(s){const i=s.search(/\s[-–—|]\s(?!.*\s[-–—|]\s)/);return i<0?[s.trim(),'']:[s.slice(0,i).trim(),s.slice(i+3).trim()]}
+function parseReplay(period,artistsTxt,songsTxt,albumsTxt){
+  const lines=t=>String(t||'').split(/\n/).map(cleanLine).filter(Boolean);
+  const artists=lines(artistsTxt).map(l=>{const m=parseMinutes(l);return{name:m.rest,min:m.min}});
+  const songs=lines(songsTxt).map(l=>{const[a,b]=splitLast(l);return{title:a,artist:b}});
+  const albums=lines(albumsTxt).map(l=>{const m=parseMinutes(l);const[a,b]=splitLast(m.rest);return{title:a,artist:b,min:m.min}});
+  return{period:String(period||'').trim(),artists,songs,albums};
+}
+function saveReplay(state,snap){
+  snap.savedAt=new Date().toISOString();
+  const i=state.replay.findIndex(s=>norm(s.period)===norm(snap.period));
+  const prev=i>=0?state.replay[i]:null;
+  const same=prev&&JSON.stringify([prev.artists,prev.songs,prev.albums])===JSON.stringify([snap.artists,snap.songs,snap.albums]);
+  if(same)return{changed:false};
+  if(i>=0)state.replay.splice(i,1);
+  state.replay.push(snap);return{changed:true,replaced:!!prev};
+}
+
+// --- Estilos de un artista ---
+function artistTags(state,name){
+  const k=norm(name);const set=new Set();
+  const man=state.manual[k];
+  if(man&&man.length){man.forEach(t=>set.add(t));return[...set]}
+  (SEEDS[k]||'').split(',').filter(Boolean).forEach(t=>set.add(t));
+  const mb=state.mb[k];if(mb&&mb.tags)mb.tags.forEach(t=>set.add(t));
+  for(const r of Object.values(state.ratings))if(r.genre&&splitArtists(r.artist).some(a=>norm(a)===k))r.genre.split(/[,;/]/).map(mapTag).filter(Boolean).forEach(t=>set.add(t));
+  for(const c of CATALOG)if(splitArtists(c.artist).some(a=>norm(a)===k))c.tags.forEach(t=>set.add(t));
+  return[...set];
+}
+function knownArtists(state){
+  const m=new Map();const add=n=>splitArtists(n).forEach(a=>{const k=norm(a);if(k&&!m.has(k))m.set(k,a)});
+  Object.values(state.ratings).forEach(r=>add(r.artist));
+  state.replay.forEach(s=>{s.artists.forEach(a=>add(a.name));s.songs.forEach(x=>x.artist&&add(x.artist));s.albums.forEach(x=>x.artist&&add(x.artist))});
+  return m;
+}
+
+// --- Perfil de gustos ---
+const PRIORS=["alternative rock","indie rock","rock en español","hip hop","rap en español","reggaeton","latin pop","salsa","r&b","soul","neo soul"];
+const TYPEW={lp:1,ep:.75,single:.45,reissue:.8,mixtape:.9,compilation:.6};
+function buildProfile(state,now){
+  now=now||new Date();const T={},A={},C={},disp={};
+  const contrib=(t,k,name,v,src)=>{C[t]=C[t]||{};const o=C[t][k]||(C[t][k]={name,v:0,src,best:0});o.v+=v;if(Math.abs(v)>o.best){o.best=Math.abs(v);o.src=src}};
+  const add=(name,w,src,tagsOverride)=>{
+    const parts=splitArtists(name);const share=1/Math.sqrt(parts.length||1);
+    for(const p of parts){const k=norm(p);disp[k]=disp[k]||p;A[k]=(A[k]||0)+w*share;
+      const tags=tagsOverride||artistTags(state,p);if(!tags.length)continue;const per=w*share/Math.sqrt(tags.length);
+      for(const t of tags){T[t]=(T[t]||0)+per;contrib(t,k,p,per,src)}}
+  };
+  PRIORS.forEach(t=>{T[t]=(T[t]||0)+.25;contrib(t,'_ini','tus gustos iniciales',.25,'')});
+  for(const r of Object.values(state.ratings)){
+    let w=Math.max(-1.5,Math.min(1,(r.rating-70)/30));
+    w*=TYPEW[norm(r.type)]||.8;
+    const d=parseDate(r.date);if(d){const age=(now-d)/864e5;w*=.5+.5*Math.exp(-Math.max(0,age)/365)}
+    add(r.artist,w,'le diste '+r.rating+' a '+r.album);
+  }
+  const snaps=[...state.replay].sort((a,b)=>a.savedAt<b.savedAt?1:-1);
+  snaps.forEach((s,i)=>{
+    const sw=i===0?1:Math.max(.25,Math.pow(.5,i));
+    const max=Math.max(1,...s.artists.map(a=>a.min||0));
+    s.artists.forEach((a,j)=>{const mn=a.min?a.min/max:1-j/(s.artists.length+1);add(a.name,sw*(.5+.5*mn),'está en tu Replay, '+s.period)});
+    s.albums.forEach(a=>a.artist&&add(a.artist,.3*sw,'escuchas '+a.title));
+    s.songs.forEach(x=>x.artist&&add(x.artist,.2*sw,'escuchas '+x.title));
+  });
+  for(const r of state.recs){if(!r.reaction)continue;
+    const like=r.reaction==='like';add(r.artist,like?.8:-.8,like?'te gustó (recomendación)':'no te gustó',r.tags)}
+  const top=Object.entries(T).sort((a,b)=>b[1]-a[1]).slice(0,6).map(e=>e[0]);
+  return{T,A,C,top,disp};
+}
+function famScore(T,t){let s=0,n=0;for(const f of FAM)if(f.includes(t))for(const o of f)if(o!==t){s+=T[o]||0;n++}return n?s/n:0}
+
+// --- Entender el pedido escrito ---
+const NUMW={un:1,una:1,uno:1,dos:2,tres:3,cuatro:4,cinco:5,seis:6,siete:7,ocho:8,nueve:9,diez:10,once:11,doce:12,quince:15,veinte:20,treinta:30};
+function interpret(text){
+  const raw=String(text||'').trim();const n=norm(raw).replace(/&/g,' & ');const low=raw.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase();
+  const q={raw,kind:'recs',tags:[],ctx:null,mood:null,obscure:false,novel:false,n:10,playlist:null};
+  const pl=/(?:a[ñn]ad[ei]r?|agrega(?:r)?|mete|pon(?:me)?|pasa)\s+(\d+|[a-záéíóúñ]+)?\s*(?:canciones|temas|tracks)\b\s*(.*?)\s+(?:a|en)\s+(?:la\s+|mi\s+)?(?:playlist|lista(?:\s+de\s+reproducci[oó]n)?)\s+["“«']?(.+?)["”»']?\s*[.!]?\s*$/i.exec(raw);
+  if(pl){q.kind='playlist';const num=pl[1]?(/^\d+$/.test(pl[1])?+pl[1]:NUMW[norm(pl[1])]):null;q.n=Math.min(50,num||10);q.playlist=pl[3].trim();}
+  const scope=pl?norm(pl[2]||''):n;const scopeLow=pl?(pl[2]||'').toLowerCase():low;
+  for(const[re,tags]of GENRE_WORDS){if(tags===ROCK&&q.tags.some(t=>ROCK.includes(t)))continue;if(re.test(scope)||re.test(scopeLow))q.tags.push(...tags)}
+  q.tags=[...new Set(q.tags)];
+  const n2=n;{const n=pl?scope:n2;
+  if(/concentr|estudi|trabaj|enfoc|foco/.test(n))q.ctx='focus';
+  else if(/ejercicio|gym|gimnasio|entren|correr|corriendo/.test(n))q.ctx='workout';
+  else if(/manej|carro|conduc|carretera|viaje/.test(n))q.ctx='drive';
+  else if(/dormir|relaj|calma|descans/.test(n))q.ctx='sleep';
+  if(/triste|melanc|nostalg/.test(n))q.mood='melancolico';else if(/feliz|alegr|fiesta|bailar|baile/.test(n))q.mood='feliz';else if(/energ|prend|animad/.test(n))q.mood='energetico';else if(/tranquil|suave|chill/.test(n))q.mood='tranquilo';
+  if(/poco conocid|desconocid|underground|nadie conoce|oscur|nicho/.test(n))q.obscure=true;
+  if(/nuevo|diferente|distint|descubr|sorprend/.test(n))q.novel=true;}
+  return q;
+}
+function autoCtx(now){const h=now.getHours(),d=now.getDay();
+  if(h>=23||h<6)return{key:'sleep',why:'es de noche'};
+  if(d>=1&&d<=5&&h>=8&&h<18)return{key:'focus',why:'es horario de trabajo'};
+  return{key:null,why:h<12?'es de mañana':h<19?'es de tarde':'es de noche'};
+}
+
+// --- Puntaje ---
+function scoreAll(state,opts,P){
+  const now=opts.now||new Date();const disc=(opts.discovery!=null?opts.discovery:state.settings.discovery)/100;
+  const ctx=opts.ctx&&CTX[opts.ctx]?CTX[opts.ctx]:null;const mood=opts.mood;
+  const banned=new Set(state.recs.filter(r=>r.reaction==='dislike').flatMap(r=>splitArtists(r.artist).map(norm)));
+  const bases=CATALOG.map(c=>c.tags.reduce((s,t)=>s+(P.T[t]||0)+.35*famScore(P.T,t),0)/Math.sqrt(c.tags.length));
+  const maxB=Math.max(.0001,...bases);
+  return CATALOG.map((c,i)=>{
+    const ak=splitArtists(c.artist).map(norm);
+    if(ak.some(k=>banned.has(k)||(P.A[k]||0)<-.4))return null;
+    if(opts.tags&&opts.tags.length&&!c.tags.some(t=>opts.tags.includes(t)))return null;
+    if(opts.obscure&&c.pop>2)return null;
+    const baseN=bases[i]/maxB;if(baseN<-.1)return null;
+    const novelty=c.tags.filter(t=>!P.top.includes(t)).length/c.tags.length;
+    const obsc=(5-c.pop)/4;const familiar=ak.some(k=>(P.A[k]||0)>.3)?1:0;
+    let ctxFit=0;if(ctx)ctxFit=(c.ctx.includes(ctx.code)?1:0)-.2*Math.abs(c.energy-ctx.energy);
+    let moodFit=0;
+    if(mood==='energetico')moodFit=c.energy>=4?1:-.3;
+    else if(mood==='tranquilo')moodFit=c.energy<=2?1:-.3;
+    else if(mood==='melancolico')moodFit=c.tags.some(t=>["slowcore","dream pop","post-rock","ambient","shoegaze","indie folk","drone","folk","singer-songwriter"].includes(t))?1:-.2;
+    else if(mood==='feliz')moodFit=(c.tags.some(t=>["salsa","boogaloo","funk","latin pop","reggaeton","cumbia","bachata","merengue","new wave"].includes(t))||c.energy>=4)?1:-.2;
+    const d=opts.novel?Math.max(disc,1):disc;
+    const score=.6*baseN+d*(.2*novelty*(baseN>.1?1:0)+.15*obsc)+.3*ctxFit+.15*moodFit-.25*d*familiar+.05*hash(c.id+'#'+(opts.seed||0));
+    return{c,score,baseN};
+  }).filter(Boolean).sort((a,b)=>b.score-a.score);
+}
+function reasonFor(c,P,ctx){
+  let best=null;
+  for(const t of c.tags){const e=P.C[t];if(!e)continue;
+    for(const[k,o]of Object.entries(e)){if(k==='_ini'||o.v<=0)continue;if(!best||o.v>best.v)best={t,name:o.name,src:o.src,v:o.v}}}
+  let s;
+  if(best){const src=best.src.startsWith('le diste')?best.src.replace(/ a .*$/,''):best.src;
+    s=`Tiene ${label(best.t)}, como ${best.name}`+(src?` (${src.replace(/^te gustó \(recomendación\)/,'te gustó')})`:'')+'.';}
+  else s=`Encaja con tu gusto por ${label(c.tags[0])}.`;
+  if(c.pop<=2)s+=' Es poco conocido.';
+  if(ctx&&CTX[ctx]&&c.ctx.includes(CTX[ctx].code))s+=' Sirve para '+CTX[ctx].para+'.';
+  return s;
+}
+function recommend(state,opts){
+  opts=opts||{};const now=opts.now||new Date();const P=buildProfile(state,now);
+  const q=interpret(opts.text||'');
+  let ctx=q.ctx||opts.ctx||'auto';let ctxWhy='';
+  if(ctx==='auto'){const a=autoCtx(now);ctx=a.key;ctxWhy=a.why}
+  const mood=q.mood||opts.mood||null;
+  const rated=new Set(Object.values(state.ratings).map(r=>norm(r.album)));
+  state.replay.forEach(s=>s.albums.forEach(a=>rated.add(norm(a.title))));
+  const seen=new Set(state.recs.map(r=>r.id));
+  const ranked=scoreAll(state,{...opts,now,ctx,mood,tags:q.tags,obscure:q.obscure,novel:q.novel},P);
+  const items=[];const per={};const used=new Set();
+  for(const r of ranked){const c=r.c;
+    if(seen.has(c.id)||rated.has(norm(c.album)))continue;
+    const ak=norm(splitArtists(c.artist)[0]);if(used.has(ak))continue;
+    const ft=FAM.findIndex(f=>f.includes(c.tags[0]));if((per[ft]||0)>=3&&!q.tags.length)continue;
+    used.add(ak);per[ft]=(per[ft]||0)+1;items.push({...c,reason:reasonFor(c,P,ctx)});
+    if(items.length>=10)break;
+  }
+  return{items,ctx,ctxWhy,mood,q,profile:P};
+}
+function pickSongs(state,opts){
+  const now=opts.now||new Date();const P=buildProfile(state,now);
+  const ranked=scoreAll(state,{...opts,now},P);
+  const sent=new Set((state.sent[norm(opts.playlist||'')]||[]));
+  const out=[];const pools=ranked.filter(r=>r.c.songs.length).map(r=>r.c.songs.map(s=>({song:s,artist:r.c.artist,album:r.c.album})));
+  for(let round=0;out.length<opts.n&&round<3;round++)
+    for(const p of pools){if(out.length>=opts.n)break;const s=p[round];if(!s)continue;const k=norm(s.song)+'|'+norm(s.artist);if(sent.has(k))continue;out.push(s)}
+  return out;
+}
+
+G.Core={CATALOG,SEEDS,LBL,label,VOCAB,mapTag,norm,splitArtists,parseCSV,mergeRatings,ratingKey,parseReplay,saveReplay,artistTags,knownArtists,buildProfile,interpret,autoCtx,recommend,pickSongs,CTX,MOODS,today};
+})(typeof window!=='undefined'?window:globalThis);
+</script>
+
+<script>
+// ===== PANTALLA: guarda tus datos en este iPhone y dibuja la página. =====
+{
+const C=window.Core;const $=id=>document.getElementById(id);
+const KEY='recomendador.v1';const SHORTCUT='Recomendador Playlist';
+const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const blank=()=>({v:1,ratings:{},replay:[],recs:[],manual:{},mb:{},settings:{discovery:80,mb:true},playlists:[],sent:{},batch:0,current:null,ui:{ctx:'auto',mood:null},lastBackup:null,dirty:false});
+let S=blank();
+try{const raw=localStorage.getItem(KEY);if(raw)S=Object.assign(blank(),JSON.parse(raw))}catch(e){}
+try{navigator.storage&&navigator.storage.persist&&navigator.storage.persist()}catch(e){}
+function save(dirty){if(dirty!==false)S.dirty=true;try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){aviso('No pude guardar en este iPhone. Guarda un respaldo para no perder cambios.')}}
+function aviso(t){$('aviso').textContent=t||''}
+
+// Pestañas
+const views=['recs','datos','historial','guia'];
+function show(v){if(!views.includes(v))v='recs';if(v==='recs'&&S.current&&!S.current.seen){S.current.seen=true;save(false)}views.forEach(x=>$('v-'+x).classList.toggle('on',x===v));document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',String(b.dataset.v===v)));if(v==='historial')renderHist();if(v==='datos')renderDatos()}
+document.querySelectorAll('nav button').forEach(b=>b.addEventListener('click',()=>{location.hash=b.dataset.v;show(b.dataset.v)}));
+addEventListener('hashchange',()=>show(location.hash.slice(1)));
+
+// Resumen arriba
+function resumen(){
+  const n=Object.keys(S.ratings).length;const r=[...S.replay].sort((a,b)=>a.savedAt<b.savedAt?1:-1)[0];
+  $('resumen').textContent=(n?n+' calificaciones':'Sin calificaciones todavía')+' · '+(r?'Replay: '+r.period:'Sin Replay')+' · '+S.recs.length+' recomendaciones dadas';
+}
+
+// Contexto y ánimo
+const CTXS=[['auto','Automático'],['focus','Trabajo o estudio'],['workout','Ejercicio'],['drive','Manejar'],['sleep','Dormir o relajarme']];
+const MOODS=[[null,'Cualquiera'],['energetico','Energético'],['tranquilo','Tranquilo'],['melancolico','Melancólico'],['feliz','Feliz']];
+function chips(){
+  $('ctx').innerHTML=CTXS.map(([k,l])=>`<button type="button" class="chip" data-k="${k}" aria-pressed="${S.ui.ctx===k}">${l}</button>`).join('');
+  $('mood').innerHTML=MOODS.map(([k,l])=>`<button type="button" class="chip" data-k="${k||''}" aria-pressed="${(S.ui.mood||'')===(k||'')}">${l}</button>`).join('');
+}
+$('ctx').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.ui.ctx=b.dataset.k;save(false);chips()});
+$('mood').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;S.ui.mood=b.dataset.k||null;save(false);chips()});
+const SUGS=['Recomiéndame algo nuevo y diferente a lo que escucho regularmente, pero que creas que me vaya a gustar.','Recomiéndame un artista muy poco conocido que tenga lo que me gusta en su música.','Pon algo para concentrarme.','Añade 10 canciones de salsa a la playlist Trabajo.'];
+$('sugs').innerHTML=SUGS.map((s,i)=>`<button type="button" data-i="${i}">${esc(s.length>44?s.slice(0,42)+'…':s)}</button>`).join('');
+$('sugs').addEventListener('click',e=>{const b=e.target.closest('button');if(b){$('pedido').value=SUGS[b.dataset.i];$('pedido').focus()}});
+
+// Generar recomendaciones
+function hayDatos(){return Object.keys(S.ratings).length||S.replay.length}
+function generar(text,motivo){
+  if(!hayDatos()){S.current=null;save(false);renderRecs();return}
+  // Si la lista anterior se creó sola y nunca la viste, no cuenta como "ya recomendada".
+  if(S.current&&!S.current.seen)S.recs=S.recs.filter(r=>r.batch!==S.current.batch||r.reaction);
+  S.batch++;const res=C.recommend(S,{text,ctx:S.ui.ctx,mood:S.ui.mood,seed:S.batch});
+  const at=new Date().toISOString();
+  res.items.forEach(it=>S.recs.push({id:it.id,artist:it.artist,album:it.album,year:it.year,tags:it.tags,reason:it.reason,at,batch:S.batch,request:text||'',reaction:null}));
+  S.current={batch:S.batch,ids:res.items.map(i=>i.id),text:text||'',ctx:res.ctx,ctxWhy:res.ctxWhy,mood:res.mood,motivo:motivo||'',at,seen:$('v-recs').classList.contains('on')};
+  save();renderRecs();resumen();
+  const falta=10-res.items.length;
+  let msg=motivo||'';
+  if(res.ctx&&C.CTX[res.ctx])msg+=(msg?' ':'')+'Contexto: '+C.CTX[res.ctx].label+(res.ctxWhy?' (porque '+res.ctxWhy+')':'')+'.';
+  if(falta>0)msg+=` Solo encontré ${res.items.length} que no te haya recomendado antes con esos filtros. El catálogo de la herramienta se está agotando para este pedido.`;
+  aviso(msg);
+}
+function renderRecs(){
+  const ul=$('lista');
+  if(!hayDatos()){ul.innerHTML='';$('acc-lista').innerHTML='';ul.insertAdjacentHTML('afterend','');aviso('');
+    ul.innerHTML=`<li class="vacio">Todavía no tengo tus datos. Ve a <b>Mis datos</b>, sube tu CSV de Album of the Year y escribe tu Replay.</li>`;return}
+  if(!S.current){ul.innerHTML=`<li class="vacio">Toca <b>Nuevas recomendaciones</b> o escribe un pedido.</li>`;$('acc-lista').innerHTML='';return}
+  const recs=S.current.ids.map(id=>S.recs.find(r=>r.id===id&&r.batch===S.current.batch)).filter(Boolean);
+  ul.innerHTML=recs.map((r,i)=>{const c=C.CATALOG.find(x=>x.id===r.id);const q=encodeURIComponent(r.artist+' '+r.album);
+    return `<li class="rec" data-id="${esc(r.id)}"><div class="n">${i+1}</div><h3>${esc(r.artist)}</h3><p class="al">${esc(r.album)} · ${esc(r.year)}</p><p class="por">${esc(r.reason)}</p><div class="tags">${r.tags.map(t=>`<span>${esc(C.label(t))}</span>`).join('')}</div>
+    <div class="acc"><button type="button" class="si" data-r="like" aria-pressed="${r.reaction==='like'}">Me gusta</button><button type="button" class="no" data-r="dislike" aria-pressed="${r.reaction==='dislike'}">No me gusta</button><a href="https://music.apple.com/search?term=${q}">Abrir en Apple Music</a></div></li>`}).join('');
+  const conCanciones=recs.some(r=>{const c=C.CATALOG.find(x=>x.id===r.id);return c&&c.songs.length});
+  $('acc-lista').innerHTML=conCanciones?`<button type="button" class="sec" id="b-pl-recs" style="margin-top:14px">Poner una canción de cada una en una playlist</button>`:'';
+}
+$('lista').addEventListener('click',e=>{const b=e.target.closest('button[data-r]');if(!b)return;const id=b.closest('li').dataset.id;
+  const r=S.recs.find(x=>x.id===id&&x.batch===S.current.batch);if(!r)return;r.reaction=r.reaction===b.dataset.r?null:b.dataset.r;save();renderRecs();
+  aviso(r.reaction?'Anotado. Tu reacción cuenta para la próxima lista.':'Reacción quitada.')});
+$('acc-lista').addEventListener('click',e=>{if(e.target.id!=='b-pl-recs')return;
+  const songs=S.current.ids.map(id=>C.CATALOG.find(x=>x.id===id)).filter(c=>c&&c.songs.length).map(c=>({song:c.songs[0],artist:c.artist,album:c.album}));
+  const ctx=S.current.ctx&&C.CTX[S.current.ctx];abrirPanel(ctx?'Para '+ctx.para:'Recomendaciones',songs)});
+$('f-pedido').addEventListener('submit',e=>{e.preventDefault();const t=$('pedido').value.trim();
+  const q=C.interpret(t);
+  if(q.kind==='playlist'){
+    if(!hayDatos()){aviso('Primero sube tus datos en “Mis datos”.');return}
+    const songs=C.pickSongs(S,{tags:q.tags,n:q.n,playlist:q.playlist,ctx:q.ctx||null,mood:q.mood,obscure:q.obscure,novel:q.novel,seed:S.batch});
+    abrirPanel(q.playlist,songs);
+    aviso(songs.length<q.n?`Pediste ${q.n}, pero solo encontré ${songs.length} canciones que encajan y no están ya en esa playlist.`:'');
+    return}
+  generar(t,'')});
+$('b-nuevas').addEventListener('click',()=>generar('',''));
+
+// Panel de playlist
+let PL={name:'',songs:[]};
+const existe=n=>S.playlists.some(p=>C.norm(p.name)===C.norm(n));
+function abrirPanel(name,songs){PL={name,songs};$('panel-pl').hidden=false;$('pl-nombre').value=name;pintarPanel();$('panel-pl').scrollIntoView({behavior:'smooth',block:'start'})}
+function pintarPanel(){
+  const n=$('pl-nombre').value.trim();
+  $('pl-estado').textContent=!n?'Escribe un nombre.':existe(n)?'Esta playlist ya existe: se agregarán las canciones.':'Esta playlist no está en tu lista: el atajo la creará.';
+  $('pl-canciones').innerHTML=PL.songs.length?PL.songs.map((s,i)=>`<li>${esc(s.song)} – ${esc(s.artist)}<button type="button" data-i="${i}" aria-label="Quitar ${esc(s.song)}">Quitar</button></li>`).join(''):'<li>No encontré canciones para este pedido.</li>';
+}
+$('pl-nombre').addEventListener('input',pintarPanel);
+$('pl-canciones').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;PL.songs.splice(+b.dataset.i,1);pintarPanel()});
+$('b-cerrar-pl').addEventListener('click',()=>{$('panel-pl').hidden=true});
+function textoAtajo(){const n=$('pl-nombre').value.trim();return[n,existe(n)?'EXISTE':'CREAR',...PL.songs.map(s=>s.song+' '+C.splitArtists(s.artist)[0])].join('\n')}
+$('b-copiar').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(PL.songs.map(s=>s.song+' – '+s.artist).join('\n'));aviso('Lista copiada.')}catch(e){aviso('No pude copiar. Mantén presionada la lista para copiarla.')}});
+$('b-enviar').addEventListener('click',()=>{
+  const n=$('pl-nombre').value.trim();if(!n||!PL.songs.length){pintarPanel();return}
+  const txt=textoAtajo();
+  if(!existe(n))S.playlists.push({name:n,by:'herramienta',at:C.today()});
+  const k=C.norm(n);S.sent[k]=S.sent[k]||[];PL.songs.forEach(s=>S.sent[k].push(C.norm(s.song)+'|'+C.norm(s.artist)));
+  save();pintarPanel();
+  const back=location.href.split('#')[0];
+  location.href='shortcuts://x-callback-url/run-shortcut?name='+encodeURIComponent(SHORTCUT)+'&input=text&text='+encodeURIComponent(txt)+'&x-success='+encodeURIComponent(back)+'&x-cancel='+encodeURIComponent(back);
+});
+
+// Mis datos: CSV
+$('in-csv').addEventListener('change',async e=>{const f=e.target.files[0];if(!f)return;const txt=await f.text();e.target.value='';
+  const p=C.parseCSV(txt);if(p.error){$('rep-csv').textContent=p.error;return}
+  const rep=C.mergeRatings(S,p);save();resumen();
+  const lista=a=>a.slice(0,8).map(r=>`<tr><td>${esc(r.artist)}</td><td>${esc(r.album)}</td><td>${esc(r.rating)}${r.antes!=null?' (antes '+esc(r.antes)+')':''}</td></tr>`).join('');
+  $('rep-csv').innerHTML=`<b>${esc(f.name)}</b>: ${rep.total} filas. <b>${rep.nuevas.length} nuevas</b>, ${rep.actualizadas.length} con nota cambiada, ${rep.repetidas} ya estaban (no se cuentan dos veces)${rep.ignoradas.length?', '+rep.ignoradas.length+' ignoradas':''}.
+   <br>Columnas que uso: ${esc(p.columns.join(', '))}.${p.hasGenre?'':' El archivo no trae género: uso la lista de la herramienta, MusicBrainz y lo que escribas tú.'}
+   ${rep.nuevas.length||rep.actualizadas.length?`<table><tr><th>Artista</th><th>Álbum</th><th>Nota</th></tr>${lista([...rep.nuevas,...rep.actualizadas])}</table>${rep.nuevas.length+rep.actualizadas.length>8?'<small>…y más</small>':''}`:''}
+   ${rep.ignoradas.length?'<br><small>'+rep.ignoradas.map(esc).join('<br>')+'</small>':''}`;
+  if(rep.nuevas.length||rep.actualizadas.length){generar('','Lista nueva por tu CSV: '+(rep.nuevas.length+rep.actualizadas.length)+' calificaciones nuevas o cambiadas.');mbQueue()}
+  renderEstilos();
+});
+
+// Mis datos: Replay
+function cargarReplayForm(){const r=[...S.replay].sort((a,b)=>a.savedAt<b.savedAt?1:-1)[0];if(!r)return;
+  $('rp-periodo').value=r.period;$('rp-artistas').value=r.artists.map(a=>a.name+(a.min!=null?' - '+a.min:'')).join('\n');
+  $('rp-canciones').value=r.songs.map(s=>s.title+(s.artist?' - '+s.artist:'')).join('\n');
+  $('rp-albumes').value=r.albums.map(a=>a.title+(a.artist?' - '+a.artist:'')+(a.min!=null?' - '+a.min:'')).join('\n')}
+$('b-replay').addEventListener('click',()=>{
+  const period=$('rp-periodo').value.trim();if(!period){$('rep-replay').textContent='Escribe el periodo, por ejemplo “año 2026”.';$('rp-periodo').focus();return}
+  const snap=C.parseReplay(period,$('rp-artistas').value,$('rp-canciones').value,$('rp-albumes').value);
+  if(!snap.artists.length&&!snap.songs.length&&!snap.albums.length){$('rep-replay').textContent='Escribe al menos un artista o una canción.';return}
+  const r=C.saveReplay(S,snap);save();resumen();
+  const faltan=[];if(!snap.songs.length)faltan.push('canciones');if(!snap.artists.length)faltan.push('artistas');
+  $('rep-replay').innerHTML=r.changed?`Guardado “${esc(period)}”: ${snap.artists.length} artistas, ${snap.songs.length} canciones, ${snap.albums.length} álbumes.${S.replay.length>1?' Este periodo pesa más; los '+(S.replay.length-1)+' anteriores siguen contando, con menos peso.':''}${faltan.length?' <br>Sin '+faltan.join(' ni ')+': uso lo demás.':''}`:'No hubo cambios respecto a lo guardado.';
+  if(r.changed){generar('','Lista nueva por tu Replay ('+period+').');mbQueue()}
+  renderEstilos();
+});
+
+// Estilos y MusicBrainz
+function renderEstilos(){
+  const m=C.knownArtists(S);const items=[...m.entries()].sort((a,b)=>(C.artistTags(S,a[1]).length?1:0)-(C.artistTags(S,b[1]).length?1:0)||a[1].localeCompare(b[1]));
+  $('estilos').innerHTML=items.map(([k,name])=>{const tags=C.artistTags(S,name);const mb=S.mb[k];const man=S.manual[k];
+    const fuente=man&&man.length?'Escrito por ti':C.SEEDS[k]?'De la herramienta':mb&&mb.status==='ok'&&mb.tags.length?'De MusicBrainz':mb&&mb.status==='pending'?'Buscando en MusicBrainz…':mb&&mb.status==='nf'?'MusicBrainz no lo encontró':mb&&mb.status==='notags'?'MusicBrainz no tiene estilos útiles':mb&&mb.status==='err'?'MusicBrainz no respondió':'Sin estilo';
+    return `<li><b>${esc(name)}</b><small>${fuente}${tags.length?': '+tags.map(t=>esc(C.label(t))).join(', '):''}</small><div class="row"><input type="text" data-k="${esc(k)}" aria-label="Estilos de ${esc(name)}" placeholder="${tags.length?'Corrige: estilos separados por coma':'Escribe estilos, ej.: trap latino, reggaeton'}" value="${man?esc(man.join(', ')):''}"><button type="button" data-k="${esc(k)}">Guardar</button></div></li>`}).join('')||'<li>Sube tus datos para ver tus artistas.</li>';
+  const sin=items.filter(([k,n])=>!C.artistTags(S,n).length).length;
+  $('mb-estado').textContent=(S.settings.mb?'MusicBrainz activado. ':'MusicBrainz desactivado. ')+(sin?sin+' artistas sin estilo todavía (aparecen primero).':'Todos tus artistas tienen estilo.');
+}
+$('estilos').addEventListener('click',e=>{const b=e.target.closest('button[data-k]');if(!b)return;const k=b.dataset.k;const inp=b.parentNode.querySelector('input');
+  const raw=inp.value.split(',').map(s=>s.trim().toLowerCase()).filter(Boolean);
+  const tags=raw.map(t=>C.mapTag(t)||Object.keys(C.LBL).find(x=>C.norm(C.LBL[x])===C.norm(t))||t);
+  if(tags.length)S.manual[k]=[...new Set(tags)];else delete S.manual[k];save();renderEstilos();aviso('Estilos guardados. Tócale a Nuevas recomendaciones para usarlos.')});
+$('mb-on').addEventListener('change',e=>{S.settings.mb=e.target.checked;save(false);renderEstilos();if(S.settings.mb)mbQueue()});
+let mbRunning=false;const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function mbJSON(url){const r=await fetch(url,{headers:{Accept:'application/json'}});if(!r.ok)throw new Error('HTTP '+r.status);return r.json()}
+async function mbQueue(){
+  if(mbRunning||!S.settings.mb)return;mbRunning=true;let changed=false;
+  try{
+    for(const[k,name]of C.knownArtists(S)){
+      if(!S.settings.mb)break;if(C.SEEDS[k]||(S.manual[k]&&S.manual[k].length))continue;
+      const prev=S.mb[k];if(prev&&(prev.status==='ok'||prev.status==='nf'||prev.status==='notags'))continue;
+      S.mb[k]={status:'pending',tags:[]};renderEstilos();
+      try{
+        const q=encodeURIComponent('artist:"'+name.replace(/"/g,'')+'"');
+        const s=await mbJSON('https://musicbrainz.org/ws/2/artist/?query='+q+'&fmt=json&limit=5');await sleep(1100);
+        const list=(s.artists||[]).filter(a=>a.score>=85);const hit=list.find(a=>C.norm(a.name)===k)||list[0];
+        if(!hit){S.mb[k]={status:'nf',tags:[],at:C.today()};continue}
+        const d=await mbJSON('https://musicbrainz.org/ws/2/artist/'+hit.id+'?inc=genres+tags&fmt=json');await sleep(1100);
+        const all=[...(d.genres||[]),...(d.tags||[])].sort((a,b)=>(b.count||0)-(a.count||0));
+        const tags=[...new Set(all.map(t=>C.mapTag(t.name)).filter(Boolean))].slice(0,5);
+        S.mb[k]={status:tags.length?'ok':'notags',tags,raw:all.slice(0,6).map(t=>t.name),id:hit.id,at:C.today()};if(tags.length)changed=true;
+      }catch(err){S.mb[k]={status:'err',tags:[],at:C.today()};await sleep(1100)}
+      save(false);renderEstilos();
+    }
+  }finally{mbRunning=false;save(false);renderEstilos();if(changed)aviso('MusicBrainz agregó estilos de tus artistas. Toca “Nuevas recomendaciones” para usarlos.')}
+}
+
+// Playlists existentes, descubrimiento
+$('b-pl-guardar').addEventListener('click',()=>{const nombres=$('pl-existentes').value.split('\n').map(s=>s.trim()).filter(Boolean);
+  const creadas=S.playlists.filter(p=>p.by==='herramienta'&&!nombres.some(n=>C.norm(n)===C.norm(p.name)));
+  S.playlists=[...nombres.map(n=>({name:n,by:'tú'})),...creadas];save();renderDatos();aviso('Lista de playlists guardada.')});
+$('disc').addEventListener('input',e=>{S.settings.discovery=+e.target.value;$('disc-v').textContent=e.target.value;save(false)});
+
+// Respaldo
+function bkEstado(){$('bk-estado').textContent=S.lastBackup?'Último respaldo: '+S.lastBackup+(S.dirty?' · hay cambios sin respaldar':''):'Aún no has guardado un respaldo.'}
+$('b-respaldo').addEventListener('click',()=>{
+  S.lastBackup=C.today();S.dirty=false;save(false);
+  const blob=new Blob([JSON.stringify(S,null,1)],{type:'application/json'});const a=document.createElement('a');
+  a.href=URL.createObjectURL(blob);a.download='respaldo-recomendador-'+C.today()+'.json';document.body.appendChild(a);a.click();
+  setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},2000);bkEstado();$('rep-bk').textContent='Elige “Descargar” y guárdalo en iCloud Drive desde Archivos.'});
+let pendienteBK=null;
+$('in-bk').addEventListener('change',async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{const d=JSON.parse(await f.text());if(d.v!==1||!d.ratings)throw 0;pendienteBK=d;
+    $('rep-bk').innerHTML=`Respaldo del ${esc(d.lastBackup||'?')}: ${Object.keys(d.ratings).length} calificaciones, ${d.recs.length} recomendaciones. Reemplazará lo que hay ahora en este iPhone. <div class="row"><button type="button" class="prim" id="b-bk-ok">Restaurar</button><button type="button" id="b-bk-no">Cancelar</button></div>`}
+  catch(err){$('rep-bk').textContent='Ese archivo no es un respaldo de esta herramienta.'}});
+$('rep-bk').addEventListener('click',e=>{if(e.target.id==='b-bk-ok'&&pendienteBK){S=Object.assign(blank(),pendienteBK);pendienteBK=null;save(false);$('rep-bk').textContent='Respaldo restaurado.';todo()}
+  if(e.target.id==='b-bk-no'){pendienteBK=null;$('rep-bk').textContent=''}});
+
+function renderDatos(){$('mb-on').checked=!!S.settings.mb;$('disc').value=S.settings.discovery;$('disc-v').textContent=S.settings.discovery;
+  $('pl-existentes').value=S.playlists.filter(p=>p.by!=='herramienta').map(p=>p.name).join('\n');bkEstado();renderEstilos()}
+
+// Historial
+function renderHist(){
+  const list=[...S.recs].reverse();
+  $('hist').innerHTML=list.length?list.map(r=>{const i=S.recs.indexOf(r);return `<li><div class="t"><b>${esc(r.artist)}</b> · ${esc(r.album)}<small>${esc(r.at.slice(0,10))}${r.request?' · “'+esc(r.request.slice(0,40))+'”':''}</small></div><div><button type="button" data-i="${i}" data-r="like" aria-pressed="${r.reaction==='like'}">Me gusta</button> <button type="button" data-i="${i}" data-r="dislike" aria-pressed="${r.reaction==='dislike'}">No me gusta</button></div></li>`}).join(''):'<li>Todavía no hay recomendaciones.</li>';
+}
+$('hist').addEventListener('click',e=>{const b=e.target.closest('button[data-r]');if(!b)return;const r=S.recs[+b.dataset.i];r.reaction=r.reaction===b.dataset.r?null:b.dataset.r;save();renderHist();if(S.current)renderRecs()});
+
+function todo(){resumen();chips();renderRecs();cargarReplayForm();renderDatos();show(location.hash.slice(1)||'recs');if(S.current&&S.current.motivo===''&&!$('aviso').textContent)aviso('');mbQueue()}
+todo();
+}
+</script>
+</body>
+</html>
